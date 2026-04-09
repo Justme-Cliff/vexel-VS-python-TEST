@@ -1,0 +1,189 @@
+fn parse_ms(output: str) -> int:
+    let idx: int = str_find(output, "TIME_MS:")
+    if idx < 0:
+        return -1
+    let start: int = idx + 8
+    let tail: str = str_slice(output, start, len(output))
+    let end: int = len(tail)
+    let cr: int = str_find(tail, "\r")
+    let nl: int = str_find(tail, "\n")
+    if cr >= 0:
+        end = cr
+    if nl >= 0:
+        if nl < end:
+            end = nl
+    return parse_int(str_slice(tail, 0, end))
+
+fn pad_right(s: str, width: int) -> str:
+    let l: int = len(s)
+    if l >= width:
+        return s
+    return s + str_repeat(" ", width - l)
+
+fn pad_left(s: str, width: int) -> str:
+    let l: int = len(s)
+    if l >= width:
+        return s
+    return str_repeat(" ", width - l) + s
+
+fn make_bar(ms: int, max_ms: int, width: int) -> str:
+    if max_ms == 0:
+        return str_repeat("-", width)
+    if ms < 0:
+        return str_repeat("-", width)
+    let filled: int = (ms * width) / max_ms
+    if filled > width:
+        filled = width
+    return str_repeat("#", filled) + str_repeat(".", width - filled)
+
+fn main():
+    let ESC: str = int_to_char(27)
+    let RESET:  str = ESC + "[0m"
+    let BOLD:   str = ESC + "[1m"
+    let DIM:    str = ESC + "[2m"
+    let YELLOW: str = ESC + "[93m"
+    let CYAN:   str = ESC + "[96m"
+    let GREEN:  str = ESC + "[92m"
+    let WHITE:  str = ESC + "[97m"
+
+    let VEXEL_CMD: str = "vexel"
+    let base: str = os_cwd()
+
+    let names:    str[] = ["Fibonacci(38)", "Prime Sieve(1M)", "Bubble Sort(5k)", "String Concat", "Matrix Mul(100x100)"]
+    let details:  str[] = ["recursive · 5 runs", "Eratosthenes · 10 runs", "random ints · 5 runs", "50k appends · 3 runs", "float ops · 5 runs"]
+    let vx_files: str[] = [base + "/vx/fib.vx", base + "/vx/primes.vx", base + "/vx/sort.vx", base + "/vx/strings.vx", base + "/vx/matrix.vx"]
+    let py_files: str[] = [base + "/py/fib.py", base + "/py/primes.py", base + "/py/sort.py", base + "/py/strings.py", base + "/py/matrix.py"]
+
+    let n: int = names.len()
+    let vx_times: int[] = [0, 0, 0, 0, 0]
+    let py_times: int[] = [0, 0, 0, 0, 0]
+
+    # Header
+    print("")
+    print("  " + BOLD + YELLOW + "▄█ VEXEL" + RESET + "  " + DIM + "vs" + RESET + "  " + BOLD + CYAN + "PYTHON" + RESET + "  " + DIM + "— Benchmark Suite" + RESET)
+    print("  " + DIM + "Native LLVM compilation vs CPython interpreter" + RESET)
+    print("")
+    print("  " + DIM + "Running " + str(n) + " benchmarks — this may take a minute..." + RESET)
+    print("")
+
+    # Run all benchmarks
+    for i in 0..n:
+        print("  " + DIM + "[" + str(i + 1) + "/" + str(n) + "] Running " + names[i] + "..." + RESET)
+        let vx_out: str = shell(VEXEL_CMD + " run " + vx_files[i])
+        let py_out: str = shell("python " + py_files[i])
+        vx_times[i] = parse_ms(vx_out)
+        py_times[i] = parse_ms(py_out)
+
+    # Table header
+    print("")
+    let col_name: int = 22
+    let col_time: int = 10
+    let col_bar:  int = 22
+    print(
+        BOLD +
+        "  " + pad_right("BENCHMARK", col_name) +
+        "  " + YELLOW + pad_left("VEXEL", col_time) + RESET + BOLD +
+        "  " + pad_right("", col_bar) +
+        "  " + CYAN + pad_left("PYTHON", col_time) + RESET + BOLD +
+        "  " + pad_right("", col_bar) +
+        "  SPEEDUP" +
+        RESET
+    )
+    print(DIM + "  " + str_repeat("-", col_name + col_time + col_bar + col_time + col_bar + 20) + RESET)
+    print("")
+
+    # Table rows
+    let total_vx: int = 0
+    let total_py: int = 0
+    let total_speedup: float = 0.0
+    let valid_count: int = 0
+    let best_speedup: float = 0.0
+    let best_name: str = ""
+
+    for i in 0..n:
+        let vx_ms: int = vx_times[i]
+        let py_ms: int = py_times[i]
+
+        let max_ms: int = 0
+        if vx_ms > py_ms:
+            max_ms = vx_ms
+        else:
+            max_ms = py_ms
+
+        let vx_str: str = ""
+        if vx_ms >= 0:
+            vx_str = str(vx_ms) + " ms"
+        else:
+            vx_str = "ERROR"
+
+        let py_str: str = ""
+        if py_ms >= 0:
+            py_str = str(py_ms) + " ms"
+        else:
+            py_str = "ERROR"
+
+        let vx_bar: str = make_bar(vx_ms, max_ms, col_bar)
+        let py_bar: str = make_bar(py_ms, max_ms, col_bar)
+
+        let sp_str: str = ""
+        if vx_ms > 0:
+            if py_ms > 0:
+                let speedup: float = float(py_ms) / float(vx_ms)
+                let sp_int: int = round(speedup * 10.0)
+                let sp_whole: int = sp_int / 10
+                let sp_frac: int = sp_int % 10
+                sp_str = str(sp_whole) + "." + str(sp_frac) + "x"
+
+                if speedup >= 20.0:
+                    sp_str = GREEN + BOLD + sp_str + RESET
+                elif speedup >= 5.0:
+                    sp_str = YELLOW + BOLD + sp_str + RESET
+                else:
+                    sp_str = CYAN + BOLD + sp_str + RESET
+
+                total_speedup = total_speedup + speedup
+                valid_count = valid_count + 1
+                if speedup > best_speedup:
+                    best_speedup = speedup
+                    best_name = names[i]
+
+                total_vx = total_vx + vx_ms
+                total_py = total_py + py_ms
+            else:
+                sp_str = DIM + "N/A" + RESET
+        else:
+            sp_str = DIM + "N/A" + RESET
+
+        print(
+            "  " + BOLD + WHITE + pad_right(names[i], col_name) + RESET +
+            "  " + YELLOW + pad_left(vx_str, col_time) + RESET +
+            "  " + YELLOW + pad_right(vx_bar, col_bar) + RESET +
+            "  " + CYAN + pad_left(py_str, col_time) + RESET +
+            "  " + CYAN + pad_right(py_bar, col_bar) + RESET +
+            "  " + sp_str
+        )
+        print("  " + DIM + pad_right("", col_name) + "  " + details[i] + RESET)
+        print("")
+
+    # Summary
+    if valid_count > 0:
+        let avg_speedup: float = total_speedup / float(valid_count)
+        let avg_int: int = round(avg_speedup * 10.0)
+        let avg_whole: int = avg_int / 10
+        let avg_frac: int = avg_int % 10
+        let avg_str: str = str(avg_whole) + "." + str(avg_frac) + "x"
+
+        let best_int: int = round(best_speedup * 10.0)
+        let best_whole: int = best_int / 10
+        let best_frac: int = best_int % 10
+        let best_str: str = str(best_whole) + "." + str(best_frac) + "x"
+
+        print(DIM + "  " + str_repeat("-", 80) + RESET)
+        print("  " + BOLD + "Summary" + RESET)
+        print("  Average speedup : " + GREEN + BOLD + avg_str + " faster" + RESET)
+        print("  Best result     : " + GREEN + BOLD + best_str + RESET + "  (" + best_name + ")")
+        print("  Total time Vexel : " + YELLOW + str(total_vx) + " ms" + RESET)
+        print("  Total time Python: " + CYAN + str(total_py) + " ms" + RESET)
+        print("")
+        print("  " + DIM + "Vexel compiles to native x64 via LLVM.  Python runs on CPython interpreter." + RESET)
+        print("")

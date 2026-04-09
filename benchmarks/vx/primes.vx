@@ -1,0 +1,36 @@
+fn get_ms() -> int:
+    let out: str = shell("powershell -NoProfile -Command \"[int64](([datetime]::UtcNow - [datetime]'1970-01-01').TotalMilliseconds)\"")
+    let end: int = len(out)
+    let cr: int = str_find(out, "\r")
+    let nl: int = str_find(out, "\n")
+    if cr >= 0:
+        end = cr
+    if nl >= 0:
+        if nl < end:
+            end = nl
+    return parse_int(str_slice(out, 0, end))
+
+fn count_primes(limit: int) -> int:
+    let sieve: bool[] = []
+    for k in 0..limit:
+        sieve.push(true)
+    let i: int = 2
+    while i * i < limit:
+        if sieve[i]:
+            let j: int = i * i
+            while j < limit:
+                sieve[j] = false
+                j = j + i
+        i = i + 1
+    let count: int = 0
+    for v in sieve:
+        if v:
+            count += 1
+    return count
+
+fn main():
+    let start: int = get_ms()
+    for i in 0..10:
+        count_primes(1000000)
+    let elapsed: int = get_ms() - start
+    print("TIME_MS:" + str(elapsed))
